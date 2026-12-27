@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Compare</title>
+  <style>
+    :root {
+      --bg: #111215;
+      --pill: rgba(24, 26, 32, 0.78);
+      --pop: rgba(24, 26, 32, 0.94);
+      --border: rgba(255, 255, 255, 0.09);
+      --text: rgba(255, 255, 255, 0.92);
+      --muted: rgba(255, 255, 255, 0.48);
+      --accent: #38bdf8;
+      --active-bg: rgba(255, 255, 255, 0.12);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+      user-select: none;
+    }
+    canvas#view {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      cursor: grab;
+    }
+    canvas#view:active { cursor: grabbing; }
+    canvas#view.wipe-cursor { cursor: ew-resize; }
+
+    /* Empty drop hint */
+    #empty-hint {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      color: var(--muted);
+      font-size: 13px;
+      letter-spacing: 0.02em;
+    }
+    #empty-hint.show { display: flex; }
+
+    /* Full-window drag overlay */
+    #drop-veil {
+      position: fixed;
+      inset: 16px;
+      border-radius: 16px;
+      border: 1.5px dashed var(--accent);
+      background: rgba(17, 18, 21, 0.72);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      color: var(--accent);
+      pointer-events: none;
+      z-index: 40;
+    }
+    #drop-veil.show { display: flex; }
+
+    /* Single Floating Frosted Pill */
+    #dock {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      height: 44px;
+      padding: 0 8px;
+      border-radius: 999px;
+      background: var(--pill);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      z-index: 20;
+    }
+
+    .pair-chip {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      padding-left: 2px;
+    }
+    .thumb-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 1.5px solid transparent;
+      background: #1a1c22;
+      padding: 0;
+      overflow: hidden;
+      cursor: pointer;
+      position: relative;
+      transition: border-color 0.15s, transform 0.12s;
+    }
+    .thumb-btn:hover { transform: scale(1.06); }
+    .thumb-btn.target { border-color: var(--accent); }
+    .thumb-btn img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .swap-btn {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .swap-btn:hover { color: var(--text); background: var(--active-bg); }
+    .pager-chip { display: flex; align-items: center; gap: 2px; }
+
+    .divider {
+      width: 1px;
+      height: 18px;
+      background: var(--border);
+      margin: 0 2px;
+    }
+
+    .seg {
+      display: flex;
+      align-items: center;
+      background: rgba(0, 0, 0, 0.28);
+      border-radius: 999px;
+      padding: 3px;
+      gap: 2px;
+    }
+    .seg button {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 4px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .seg button:hover { color: var(--text); }
+    .seg button.active {
+      background: var(--active-bg);
+      color: var(--text);
+    }
+
+    .inline-ctrl {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 4px;
+    }
+    .inline-ctrl.hidden { display: none; }
+    .inline-ctrl input[type="range"] {
+      width: 84px;
+      accent-color: var(--accent);
+      cursor: pointer;
+      height: 3px;
+    }
+    .inline-ctrl span {
+      font-size: 11px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      min-width: 30px;
+      text-align: right;
+    }
+
+    .more-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 15px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+    .more-btn:hover, .more-btn.open { color: var(--text); background: var(--active-bg); }
+    .more-btn .dot {
+      position: absolute;
+      top: 5px;
+      right: 5px;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--accent);
+      display: none;
+    }
+    .more-btn.dirty .dot { display: block; }
+
+    /* Quiet Overflow Popover */
+    #popover {
+      position: fixed;
+      bottom: 72px;
+      left: 50%;
+      transform: translateX(-50%) translateY(6px);
+      width: 248px;
+      padding: 10px;
+      border-radius: 12px;
+      background: var(--pop);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 25;
+      font-size: 12px;
+    }
+    #popover.open { display: flex; transform: translateX(-50%) translateY(0); }
+    .pop-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .pop-btn {
+      flex: 1;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      padding: 5px 8px;
+      border-radius: 7px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .pop-btn:hover { background: rgba(255, 255, 255, 0.1); }
+    .pop-btn.accent { border-color: rgba(56, 189, 248, 0.45); color: var(--accent); }
+    .pop-num {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      color: var(--muted);
+      font-size: 11px;
+    }
+    .pop-num input {
+      width: 52px;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 5px;
+      padding: 3px 5px;
+      font-size: 11px;
+      text-align: right;
+    }
+
+    /* Whisper-quiet toast */
+    #toast {
+      position: fixed;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--pill);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 11px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.18s;
+      z-index: 30;
+    }
+    #toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <div id="empty-hint">直接 <strong style="color:var(--text);margin:0 4px;">Ctrl+V</strong> 粘贴或拖入两张图片</div>
+  <div id="drop-veil">松开以载入图片（支持一次拖入两张自动识别）</div>
+  <div id="toast"></div>
+
+  <div id="popover">
+    <div class="pop-row" id="ds-row" style="display:none;">
+      <button class="pop-btn" id="btn-prev" title="上一组 ([)">‹</button>
+      <span id="ds-label" style="font-size:11px;color:var(--muted);min-width:68px;text-align:center;">1 / 1</span>
+      <button class="pop-btn" id="btn-next" title="下一组 (])">›</button>
+    </div>
+    <div class="pop-row">
+      <button class="pop-btn accent" id="btn-auto">自动对齐</button>
+      <button class="pop-btn" id="btn-reset">归零 1:1</button>
+    </div>
+    <div class="pop-row">
+      <label class="pop-num">X <input type="number" id="inp-dx" value="0" step="1" /></label>
+      <label class="pop-num">Y <input type="number" id="inp-dy" value="0" step="1" /></label>
+      <label class="pop-num">% <input type="number" id="inp-sc" value="100.0" step="0.1" /></label>
+    </div>
+    <div class="pop-row">
+      <button class="pop-btn" id="btn-ruler" title="水平对齐标尺 (快捷键 H)">水平标尺: 关</button>
+      <button class="pop-btn" id="btn-export">导出 PNG</button>
+    </div>
+    <div class="pop-row">
+      <button class="pop-btn" id="btn-up-a">上传 A</button>
+      <button class="pop-btn" id="btn-up-b">上传 B</button>
+    </div>
+  </div>
+
+  <div id="dock">
+    <div class="pair-chip">
+      <button class="thumb-btn target" id="thumb-btn-a" title="A (点击设为粘贴目标)">
+        <img id="thumb-a" alt="A" />
+      </button>
+      <button class="swap-btn" id="btn-swap" title="互换 A / B (Tab)">⇄</button>
+      <button class="thumb-btn" id="thumb-btn-b" title="B (点击设为粘贴目标)">
+        <img id="thumb-b" alt="B" />
+      </button>
+    </div>
+
+    <div class="pager-chip" id="dock-pager" style="display:none;">
+      <button class="swap-btn" id="dock-prev" title="上一组 ([)">‹</button>
+      <span id="dock-idx" style="font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;min-width:34px;text-align:center;">1/1</span>
+      <button class="swap-btn" id="dock-next" title="下一组 (])">›</button>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="seg" id="mode-seg">
+      <button class="active" data-mode="overlay" title="快捷键 1 · 按住 Space 闪烁">叠图</button>
+      <button data-mode="wipe" title="快捷键 2 · 直接拖动画面分割线">卷帘</button>
+      <button data-mode="edge" title="快捷键 3 · B 轮廓叠在 A 上">轮廓</button>
+    </div>
+
+    <div class="inline-ctrl" id="inline-ctrl">
+      <input type="range" id="rng-val" min="0" max="100" value="50" />
+      <span id="txt-val">50%</span>
+    </div>
+
+    <div class="divider"></div>
+
+    <button class="more-btn" id="btn-more" title="更多微调与导出">⋯<span class="dot"></span></button>
+  </div>
+
+  <input type="file" id="file-a" accept="image/*" hidden />
+  <input type="file" id="file-b" accept="image/*" hidden />
+
+  <script>
+    const canvas = document.getElementById('view');
+    const ctx = canvas.getContext('2d');
+
+    const S = {
+      imgA: null,
+      imgB: null,
+      pasteSlot: 'a',
+      mode: 'overlay', // overlay | wipe | edge
+      opacity: 0.5,
+      edgeStrength: 0.72,
+      wipe: 0.5,
+      spaceBlink: false,
+      dx: 0,
+      dy: 0,
+      scaleB: 1.0,
+      zoom: 1.0,
+      panX: 0,
+      panY: 0,
+      edgeCanvas: null,
+      edgeDirty: true,
+      wipeDragging: false,
+      showWipeLabels: false,
+      rulerOn: false,
+      mouseY: null,
+    };
+
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => el.classList.remove('show'), 1200);
+    }
+
+    function setPasteSlot(slot) {
+      S.pasteSlot = slot;
+      document.getElementById('thumb-btn-a').classList.toggle('target', slot === 'a');
+      document.getElementById('thumb-btn-b').classList.toggle('target', slot === 'b');
+    }
+
+    function baseSize() {
+      if (S.imgA) return { w: S.imgA.naturalWidth, h: S.imgA.naturalHeight };
+      if (S.imgB) return { w: S.imgB.naturalWidth, h: S.imgB.naturalHeight };
+      return { w: 864, h: 1152 };
+    }
+
+    function fitView() {
+      const { w, h } = baseSize();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      S.zoom = Math.min((vw - 64) / w, (vh - 110) / h);
+      S.panX = vw * 0.5;
+      S.panY = (vh - 36) * 0.5;
+      render();
+    }
+
+    function loadSrc(src, slot, silent = false) {
+      return new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => {
+          if (slot === 'a') {
+            S.imgA = im;
+            document.getElementById('thumb-a').src = src;
+          } else {
+            S.imgB = im;
+            document.getElementById('thumb-b').src = src;
+          }
+          document.getElementById('empty-hint').classList.remove('show');
+          S.edgeDirty = true;
+          if (!loadSrc._fitted && S.imgA && S.imgB) {
+            loadSrc._fitted = true;
+            fitView();
+          } else {
+            render();
+          }
+          if (!silent) toast(slot === 'a' ? '已更新图 A' : '已更新图 B');
+          resolve(im);
+        };
+        im.onerror = reject;
+        im.src = src;
+      });
+    }
+
+    function readFileToSlot(file, slot) {
+      if (!file || !file.type.startsWith('image/')) return;
+      const r = new FileReader();
+      r.onload = (e) => {
+        loadSrc(e.target.result, slot);
+        setPasteSlot(slot === 'a' ? 'b' : 'a');
+      };
+      r.readAsDataURL(file);
+    }
+
+    // Smart saturation check when 2 files are dropped at once
+    function avgSaturation(im) {
+      const c = document.createElement('canvas');
+      c.width = 64; c.height = 64;
+      const cx = c.getContext('2d');
+      cx.drawImage(im, 0, 0, 64, 64);
+      const d = cx.getImageData(0, 0, 64, 64).data;
+      let sum = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        const mx = Math.max(d[i], d[i + 1], d[i + 2]);
+        const mn = Math.min(d[i], d[i + 1], d[i + 2]);
+        sum += mx > 0 ? (mx - mn) / mx : 0;
+      }
+      return sum / (64 * 64);
+    }
+
+    // Global Ctrl+V paste
+    window.addEventListener('paste', (e) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const it of items) {
+        if (it.type.startsWith('image/')) {
+          readFileToSlot(it.getAsFile(), S.pasteSlot);
+          e.preventDefault();
+          break;
+        }
+      }
+    });
+
+    // Full-window drag & drop
+    let dragCounter = 0;
+    window.addEventListener('dragenter', (e) => {
+      e.preventDefault();
+      dragCounter++;
+      document.getElementById('drop-veil').classList.add('show');
+    });
+    window.addEventListener('dragleave', (e) => {
+      e.preventDefault();
+      dragCounter = Math.max(0, dragCounter - 1);
+      if (!dragCounter) document.getElementById('drop-veil').classList.remove('show');
+    });
+    window.addEventListener('dragover', (e) => e.preventDefault());
+    window.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      dragCounter = 0;
+      document.getElementById('drop-veil').classList.remove('show');
+      const files = [...(e.dataTransfer?.files || [])].filter(f => f.type.startsWith('image/'));
+      if (files.length === 1) {
+        readFileToSlot(files[0], S.pasteSlot);
+      } else if (files.length >= 2) {
+        const readAsUrl = (f) => new Promise((res) => { const fr = new FileReader(); fr.onload = ev => res(ev.target.result); fr.readAsDataURL(f); });
+        const [u1, u2] = await Promise.all([readAsUrl(files[0]), readAsUrl(files[1])]);
+        const mkImg = (u) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.src = u; });
+        const [im1, im2] = await Promise.all([mkImg(u1), mkImg(u2)]);
+        // Higher saturation -> A (T-Pose character), lower -> B (skin-tone base body)
+        if (avgSaturation(im1) >= avgSaturation(im2)) {
+          await loadSrc(u1, 'a', true);
+          await loadSrc(u2, 'b', true);
+        } else {
+          await loadSrc(u2, 'a', true);
+          await loadSrc(u1, 'b', true);
+        }
+        fitView();
+        toast('已智能载入 A / B 两张对比图');
+      }
+    });
+
+    function drawAlignedB(tctx, w, h) {
+      if (!S.imgB) return;
+      // Auto-normalize B resolution to A canvas size while preserving 1:1 relative alignment
+      const normScale = w / S.imgB.naturalWidth;
+      const bw = S.imgB.naturalWidth * normScale * S.scaleB;
+      const bh = S.imgB.naturalHeight * normScale * S.scaleB;
+      tctx.save();
+      tctx.translate(w * 0.5 + S.dx, h * 0.5 + S.dy);
+      tctx.drawImage(S.imgB, -bw * 0.5, -bh * 0.5, bw, bh);
+      tctx.restore();
+    }
+
+    function rebuildEdge() {
+      if (!S.imgB) return;
+      const { w, h } = baseSize();
+      const tmp = document.createElement('canvas');
+      tmp.width = w; tmp.height = h;
+      const tctx = tmp.getContext('2d');
+      tctx.fillStyle = '#000';
+      tctx.fillRect(0, 0, w, h);
+      drawAlignedB(tctx, w, h);
+      const d = tctx.getImageData(0, 0, w, h).data;
+
+      const gray = new Float32Array(w * h);
+      for (let i = 0, p = 0; i < gray.length; i++, p += 4) {
+        gray[i] = 0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2];
+      }
+
+      const ec = document.createElement('canvas');
+      ec.width = w; ec.height = h;
+      const ectx = ec.getContext('2d');
+      const out = ectx.createImageData(w, h);
+      const od = out.data;
+
+      const thr = 14 + (1.0 - S.edgeStrength) * 32;
+      const gain = 2.5 + S.edgeStrength * 5.0;
+
+      for (let y = 1; y < h - 1; y++) {
+        const row = y * w;
+        for (let x = 1; x < w - 1; x++) {
+          const i = row + x;
+          const gx = -gray[i - w - 1] + gray[i - w + 1] - 2 * gray[i - 1] + 2 * gray[i + 1] - gray[i + w - 1] + gray[i + w + 1];
+          const gy = -gray[i - w - 1] - 2 * gray[i - w] - gray[i - w + 1] + gray[i + w - 1] + 2 * gray[i + w] + gray[i + w + 1];
+          const mag = Math.sqrt(gx * gx + gy * gy) * 0.25;
+          if (mag > thr) {
+            const p = i * 4;
+            od[p] = 56; od[p + 1] = 189; od[p + 2] = 248;
+            od[p + 3] = Math.min(255, Math.round((mag - thr) * gain));
+          }
+        }
+      }
+      ectx.putImageData(out, 0, 0);
+      S.edgeCanvas = ec;
+      S.edgeDirty = false;
+    }
+
+    function renderTo(tctx, vw, vh) {
+      tctx.fillStyle = '#111215';
+      tctx.fillRect(0, 0, vw, vh);
+      if (!S.imgA && !S.imgB) return;
+
+      const { w, h } = baseSize();
+      tctx.save();
+      tctx.translate(S.panX, S.panY);
+      tctx.scale(S.zoom, S.zoom);
+      tctx.translate(-w * 0.5, -h * 0.5);
+
+      if (S.spaceBlink) {
+        if (S.imgA) tctx.drawImage(S.imgA, 0, 0, w, h);
+      } else if (S.mode === 'overlay') {
+        if (S.imgA) tctx.drawImage(S.imgA, 0, 0, w, h);
+        if (S.imgB) {
+          tctx.save();
+          tctx.globalAlpha = S.opacity;
+          drawAlignedB(tctx, w, h);
+          tctx.restore();
+        }
+      } else if (S.mode === 'wipe') {
+        if (S.imgA) tctx.drawImage(S.imgA, 0, 0, w, h);
+        if (S.imgB) {
+          tctx.save();
+          tctx.beginPath();
+          tctx.rect(w * S.wipe, 0, w * (1 - S.wipe), h);
+          tctx.clip();
+          drawAlignedB(tctx, w, h);
+          tctx.restore();
+        }
+        const lx = w * S.wipe;
+        tctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+        tctx.lineWidth = 1.5 / S.zoom;
+        tctx.beginPath();
+        tctx.moveTo(lx, 0);
+        tctx.lineTo(lx, h);
+        tctx.stroke();
+
+        // Subtle center drag grip
+        tctx.fillStyle = 'rgba(24, 26, 32, 0.9)';
+        tctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+        tctx.beginPath();
+        tctx.arc(lx, h * 0.5, 11 / S.zoom, 0, Math.PI * 2);
+        tctx.fill();
+        tctx.stroke();
+
+        if (S.showWipeLabels) {
+          tctx.font = `${12 / S.zoom}px sans-serif`;
+          tctx.fillStyle = 'rgba(255,255,255,0.75)';
+          tctx.fillText('A', lx - 18 / S.zoom, 22 / S.zoom);
+          tctx.fillText('B', lx + 10 / S.zoom, 22 / S.zoom);
+        }
+      } else if (S.mode === 'edge') {
+        if (S.imgA) tctx.drawImage(S.imgA, 0, 0, w, h);
+        if (S.edgeDirty) rebuildEdge();
+        if (S.edgeCanvas) tctx.drawImage(S.edgeCanvas, 0, 0);
+      }
+
+      tctx.restore();
+    }
+
+    function render() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      if (canvas.width !== Math.round(vw * dpr) || canvas.height !== Math.round(vh * dpr)) {
+        canvas.width = Math.round(vw * dpr);
+        canvas.height = Math.round(vh * dpr);
+      }
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      renderTo(ctx, vw, vh);
+      if (S.rulerOn && S.mouseY !== null) {
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(0, S.mouseY + 0.5);
+        ctx.lineTo(vw, S.mouseY + 0.5);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.restore();
+    }
+
+    function setMode(m) {
+      S.mode = m;
+      document.querySelectorAll('#mode-seg button').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
+      const ctrl = document.getElementById('inline-ctrl');
+      const rng = document.getElementById('rng-val');
+      const txt = document.getElementById('txt-val');
+      if (m === 'wipe') {
+        ctrl.classList.add('hidden');
+      } else if (m === 'overlay') {
+        ctrl.classList.remove('hidden');
+        rng.value = Math.round(S.opacity * 100);
+        txt.textContent = `${rng.value}%`;
+      } else {
+        ctrl.classList.remove('hidden');
+        rng.value = Math.round(S.edgeStrength * 100);
+        txt.textContent = `${rng.value}%`;
+      }
+      canvas.classList.toggle('wipe-cursor', m === 'wipe');
+      render();
+    }
+
+    function setAlign(dx, dy, scaleB) {
+      S.dx = dx;
+      S.dy = dy;
+      S.scaleB = Math.max(0.5, Math.min(1.5, scaleB));
+      document.getElementById('inp-dx').value = S.dx;
+      document.getElementById('inp-dy').value = S.dy;
+      document.getElementById('inp-sc').value = (S.scaleB * 100).toFixed(1);
+      const dirty = S.dx !== 0 || S.dy !== 0 || Math.abs(S.scaleB - 1.0) > 0.001;
+      document.getElementById('btn-more').classList.toggle('dirty', dirty);
+      S.edgeDirty = true;
+      render();
+    }
+
+    function getFgBox(im) {
+      const s = Math.min(1, 512 / Math.max(im.naturalWidth, im.naturalHeight));
+      const w = Math.max(16, Math.round(im.naturalWidth * s));
+      const h = Math.max(16, Math.round(im.naturalHeight * s));
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const cx = c.getContext('2d');
+      cx.drawImage(im, 0, 0, w, h);
+      const d = cx.getImageData(0, 0, w, h).data;
+      const bgR = d[0], bgG = d[1], bgB = d[2];
+      let minX = w, minY = h, maxX = 0, maxY = 0, cnt = 0;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const p = (y * w + x) * 4;
+          if (Math.abs(d[p] - bgR) + Math.abs(d[p + 1] - bgG) + Math.abs(d[p + 2] - bgB) > 28) {
+            if (x < minX) minX = x; if (x > maxX) maxX = x;
+            if (y < minY) minY = y; if (y > maxY) maxY = y;
+            cnt++;
+          }
+        }
+      }
+      if (cnt < 20) return null;
+      return { cx: ((minX + maxX) * 0.5) / s, cy: ((minY + maxY) * 0.5) / s, h: (maxY - minY) / s };
+    }
+
+    function autoAlign() {
+      if (!S.imgA || !S.imgB) return;
+      const bA = getFgBox(S.imgA), bB = getFgBox(S.imgB);
+      if (!bA || !bB || bB.h < 10) return toast('未能识别前景');
+      const norm = S.imgA.naturalWidth / S.imgB.naturalWidth;
+      const scale = bA.h / (bB.h * norm);
+      const dx = (bA.cx - S.imgA.naturalWidth * 0.5) - (bB.cx - S.imgB.naturalWidth * 0.5) * norm * scale;
+      const dy = (bA.cy - S.imgA.naturalHeight * 0.5) - (bB.cy - S.imgB.naturalHeight * 0.5) * norm * scale;
+      setAlign(Math.round(dx), Math.round(dy), Number(scale.toFixed(3)));
+      toast(`已自动对齐 (${(scale * 100).toFixed(1)}%)`);
+    }
+
+    // UI wiring
+    document.getElementById('thumb-btn-a').addEventListener('click', () => setPasteSlot('a'));
+    document.getElementById('thumb-btn-b').addEventListener('click', () => setPasteSlot('b'));
+    document.getElementById('btn-swap').addEventListener('click', () => {
+      [S.imgA, S.imgB] = [S.imgB, S.imgA];
+      const ta = document.getElementById('thumb-a'), tb = document.getElementById('thumb-b');
+      [ta.src, tb.src] = [tb.src, ta.src];
+      S.edgeDirty = true;
+      render();
+      toast('已互换 A / B');
+    });
+
+    document.getElementById('mode-seg').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-mode]');
+      if (b) setMode(b.dataset.mode);
+    });
+
+    document.getElementById('rng-val').addEventListener('input', (e) => {
+      const v = Number(e.target.value);
+      document.getElementById('txt-val').textContent = `${v}%`;
+      if (S.mode === 'overlay') {
+        S.opacity = v / 100;
+        render();
+      } else if (S.mode === 'edge') {
+        S.edgeStrength = v / 100;
+        S.edgeDirty = true;
+        render();
+      }
+    });
+
+    const pop = document.getElementById('popover');
+    const moreBtn = document.getElementById('btn-more');
+    moreBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const open = !pop.classList.contains('open');
+      pop.classList.toggle('open', open);
+      moreBtn.classList.toggle('open', open);
+    });
+    window.addEventListener('click', (e) => {
+      if (!pop.contains(e.target) && e.target !== moreBtn) {
+        pop.classList.remove('open');
+        moreBtn.classList.remove('open');
+      }
+    });
+
+    document.getElementById('btn-auto').addEventListener('click', autoAlign);
+    document.getElementById('btn-reset').addEventListener('click', () => { setAlign(0, 0, 1.0); toast('已归零 1:1'); });
+    document.getElementById('inp-dx').addEventListener('input', (e) => setAlign(Number(e.target.value) || 0, S.dy, S.scaleB));
+    document.getElementById('inp-dy').addEventListener('input', (e) => setAlign(S.dx, Number(e.target.value) || 0, S.scaleB));
+    document.getElementById('inp-sc').addEventListener('input', (e) => setAlign(S.dx, S.dy, (Number(e.target.value) || 100) / 100));
+
+    document.getElementById('btn-up-a').addEventListener('click', () => document.getElementById('file-a').click());
+    document.getElementById('btn-up-b').addEventListener('click', () => document.getElementById('file-b').click());
+    document.getElementById('file-a').addEventListener('change', (e) => { if (e.target.files[0]) readFileToSlot(e.target.files[0], 'a'); e.target.value = ''; });
+    document.getElementById('file-b').addEventListener('change', (e) => { if (e.target.files[0]) readFileToSlot(e.target.files[0], 'b'); e.target.value = ''; });
+
+    function toggleRuler() {
+      S.rulerOn = !S.rulerOn;
+      const btn = document.getElementById('btn-ruler');
+      btn.textContent = `水平标尺: ${S.rulerOn ? '开' : '关'}`;
+      btn.classList.toggle('accent', S.rulerOn);
+      render();
+      toast(S.rulerOn ? '水平标尺已开启 (移动鼠标核对等高)' : '水平标尺已关闭');
+    }
+    document.getElementById('btn-ruler').addEventListener('click', toggleRuler);
+
+    document.getElementById('btn-export').addEventListener('click', () => {
+      const out = document.createElement('canvas');
+      out.width = window.innerWidth;
+      out.height = window.innerHeight;
+      renderTo(out.getContext('2d'), out.width, out.height);
+      const a = document.createElement('a');
+      a.download = `compare_${S.mode}.png`;
+      a.href = out.toDataURL('image/png');
+      a.click();
+    });
+
+    // Canvas direct interaction: wipe drag, pan, alt+drag nudge, wheel zoom
+    let drag = null;
+    canvas.addEventListener('mousedown', (e) => {
+      if (e.altKey) {
+        drag = { type: 'nudge', x: e.clientX, y: e.clientY, dx: S.dx, dy: S.dy };
+      } else if (S.mode === 'wipe' && !e.shiftKey) {
+        drag = { type: 'wipe' };
+        S.showWipeLabels = true;
+        updateWipe(e.clientX);
+      } else {
+        drag = { type: 'pan', x: e.clientX, y: e.clientY, panX: S.panX, panY: S.panY };
+      }
+    });
+    function updateWipe(clientX) {
+      const { w } = baseSize();
+      const ix = (clientX - S.panX) / S.zoom + w * 0.5;
+      S.wipe = Math.max(0.02, Math.min(0.98, ix / w));
+      render();
+    }
+    window.addEventListener('mousemove', (e) => {
+      S.mouseY = e.clientY;
+      if (S.rulerOn && !drag) render();
+      if (!drag) return;
+      if (drag.type === 'wipe') {
+        updateWipe(e.clientX);
+      } else if (drag.type === 'pan') {
+        S.panX = drag.panX + (e.clientX - drag.x);
+        S.panY = drag.panY + (e.clientY - drag.y);
+        render();
+      } else if (drag.type === 'nudge') {
+        setAlign(Math.round(drag.dx + (e.clientX - drag.x) / S.zoom), Math.round(drag.dy + (e.clientY - drag.y) / S.zoom), S.scaleB);
+      }
+    });
+    window.addEventListener('mouseup', () => {
+      if (drag?.type === 'wipe') { S.showWipeLabels = false; render(); }
+      drag = null;
+    });
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const f = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+      const next = Math.max(0.15, Math.min(8.0, S.zoom * f));
+      const r = next / S.zoom;
+      S.panX = e.clientX - (e.clientX - S.panX) * r;
+      S.panY = e.clientY - (e.clientY - S.panY) * r;
+      S.zoom = next;
+      render();
+    }, { passive: false });
+
+    // Keyboard shortcuts
+    window.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT') return;
+      const k = e.key.toLowerCase();
+      if (k === '1') setMode('overlay');
+      else if (k === '2') setMode('wipe');
+      else if (k === '3') setMode('edge');
+      else if (k === '0') fitView();
+      else if (k === 'h') toggleRuler();
+      else if (e.key === '[') stepDataset(-1);
+      else if (e.key === ']') stepDataset(1);
+      else if (e.code === 'Tab') { e.preventDefault(); document.getElementById('btn-swap').click(); }
+      else if (e.code === 'Space') { e.preventDefault(); if (!S.spaceBlink) { S.spaceBlink = true; render(); } }
+      else if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown'].includes(k)) {
+        e.preventDefault();
+        const step = e.shiftKey ? 10 : 1;
+        setAlign(
+          S.dx + (k === 'arrowleft' ? -step : k === 'arrowright' ? step : 0),
+          S.dy + (k === 'arrowup' ? -step : k === 'arrowdown' ? step : 0),
+          S.scaleB
+        );
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'Space') { S.spaceBlink = false; render(); }
+    });
+    window.addEventListener('resize', fitView);
+
+    // Dataset browser ([ / ] or dock/popover)
+    let dsItems = [];
+    let dsIdx = 0;
+    async function loadDatasetIndex(i) {
+      if (!dsItems.length) return;
+      dsIdx = ((i % dsItems.length) + dsItems.length) % dsItems.length;
+      const rec = dsItems[dsIdx];
+      document.getElementById('ds-label').textContent = `#${rec.id} (${dsIdx + 1}/${dsItems.length})`;
+      document.getElementById('dock-idx').textContent = `${dsIdx + 1}/${dsItems.length}`;
+      loadSrc._fitted = false;
+      await Promise.all([
+        loadSrc(rec.a, 'a', true),
+        loadSrc(rec.b, 'b', true),
+      ]);
+      setAlign(0, 0, 1.0);
+      toast(`#${rec.id} (${dsIdx + 1}/${dsItems.length})`);
+    }
+    function stepDataset(delta) {
+      if (dsItems.length) loadDatasetIndex(dsIdx + delta);
+    }
+    document.getElementById('btn-prev').addEventListener('click', () => stepDataset(-1));
+    document.getElementById('btn-next').addEventListener('click', () => stepDataset(1));
+    document.getElementById('dock-prev').addEventListener('click', () => stepDataset(-1));
+    document.getElementById('dock-next').addEventListener('click', () => stepDataset(1));
+
+    (async () => {
+      try {
+        const resp = await fetch('./data/index.json');
+        if (resp.ok) {
+          dsItems = await resp.json();
+          if (dsItems.length > 0) {
+            document.getElementById('ds-row').style.display = 'flex';
+            if (dsItems.length > 1) document.getElementById('dock-pager').style.display = 'flex';
+            await loadDatasetIndex(0);
+            return;
+          }
+        }
+      } catch {}
+      document.getElementById('empty-hint').classList.add('show');
+    })();
+  </script>
+</body>
+</html>
