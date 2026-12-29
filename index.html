@@ -333,7 +333,7 @@
       box-shadow: 0 18px 44px rgba(0, 0, 0, 0.6);
       display: none;
       flex-direction: column;
-      gap: 8px;
+      gap: 10px;
       z-index: 26;
       font-size: 12px;
     }
@@ -345,7 +345,7 @@
       gap: 8px;
       flex-wrap: wrap;
     }
-    .prompt-top .seg button { font-size: 11px; padding: 3px 9px; }
+    .prompt-top .seg button { font-size: 11px; padding: 3px 10px; }
     #prompt-char {
       flex: 1;
       min-width: 110px;
@@ -358,44 +358,43 @@
       outline: none;
     }
     #prompt-char:focus { border-color: rgba(56, 189, 248, 0.55); }
-    .prompt-card {
+    .step-box {
       border: 1px solid var(--border);
       background: rgba(255, 255, 255, 0.03);
-      border-radius: 10px;
-      padding: 9px 10px;
-      cursor: pointer;
-      transition: border-color 0.15s, background 0.15s;
-      text-align: left;
-    }
-    .prompt-card:hover { border-color: rgba(56, 189, 248, 0.45); background: rgba(255, 255, 255, 0.06); }
-    .prompt-card.copied { border-color: var(--accent); background: rgba(56, 189, 248, 0.1); }
-    .prompt-card-head {
+      border-radius: 11px;
+      padding: 10px;
       display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 4px;
+      flex-direction: column;
+      gap: 8px;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .step-box.copied { border-color: var(--accent); background: rgba(56, 189, 248, 0.08); }
+    .step-title {
       font-size: 11px;
+      font-weight: 600;
       color: var(--muted);
+      letter-spacing: 0.02em;
     }
-    .prompt-copy-tag {
-      color: var(--accent);
-      font-size: 11px;
-    }
-    .prompt-text {
+    .step-text {
       font-size: 12px;
-      line-height: 1.45;
+      line-height: 1.5;
       color: var(--text);
       display: -webkit-box;
-      -webkit-line-clamp: 3;
+      -webkit-line-clamp: 2;
       -webkit-box-orient: vertical;
       overflow: hidden;
       word-break: break-word;
+      cursor: pointer;
     }
-    .prompt-actions {
+    .step-actions {
       display: flex;
       align-items: center;
       gap: 6px;
-      padding-top: 2px;
+    }
+    .step-actions .pop-btn {
+      padding: 5px 8px;
+      font-size: 11px;
+      text-align: center;
     }
 
     /* Visual Gallery Grid Overlay */
@@ -582,31 +581,30 @@
   <div id="prompt-pop">
     <div class="prompt-top">
       <div class="seg" id="prompt-ver-seg">
-        <button class="active" data-ver="v1">3:4 正视</button>
-        <button data-ver="v2">16:9 三视</button>
-        <button data-ver="v2_en">16:9 EN</button>
+        <button class="active" data-ver="v2">16:9 三视</button>
+        <button data-ver="v1">3:4 正视</button>
       </div>
       <input id="prompt-char" type="text" placeholder="角色名（可选，替换 x）" />
     </div>
-    <button class="prompt-card" id="prompt-c1" type="button">
-      <div class="prompt-card-head">
-        <span>阶段 1 · 生成 T-Pose 原图</span>
-        <span class="prompt-copy-tag">点击复制</span>
+
+    <div class="step-box" id="step-box-1">
+      <div class="step-title">第一步 · 生成角色图</div>
+      <div class="step-text" id="prompt-t1" title="点击复制提示词"></div>
+      <div class="step-actions">
+        <button class="pop-btn" id="btn-copy-a" type="button">复制当前原图</button>
+        <button class="pop-btn accent" id="prompt-c1" type="button">复制提示词</button>
+        <button class="pop-btn" id="btn-dl-a" type="button" style="flex:0 0 auto;padding:5px 10px;">下载</button>
       </div>
-      <div class="prompt-text" id="prompt-t1"></div>
-    </button>
-    <button class="prompt-card" id="prompt-c2" type="button">
-      <div class="prompt-card-head">
-        <span>阶段 2 · 图生图转素体</span>
-        <span class="prompt-copy-tag">点击复制</span>
+    </div>
+
+    <div class="step-box" id="step-box-2">
+      <div class="step-title">第二步 · 转为素体</div>
+      <div class="step-text" id="prompt-t2" title="点击复制提示词"></div>
+      <div class="step-actions">
+        <button class="pop-btn accent" id="prompt-c2" type="button">复制提示词</button>
+        <button class="pop-btn" id="btn-copy-b" type="button">复制当前素体</button>
+        <button class="pop-btn" id="btn-dl-b" type="button" style="flex:0 0 auto;padding:5px 10px;">下载</button>
       </div>
-      <div class="prompt-text" id="prompt-t2"></div>
-    </button>
-    <div class="prompt-actions">
-      <button class="pop-btn accent" id="btn-copy-a" type="button">复制图 A</button>
-      <button class="pop-btn" id="btn-copy-b" type="button">复制图 B</button>
-      <button class="pop-btn" id="btn-dl-a" type="button">下载 A</button>
-      <button class="pop-btn" id="btn-dl-b" type="button">下载 B</button>
     </div>
   </div>
 
@@ -1080,20 +1078,13 @@
         s1: '生成x的三视图（从左到右依次为正视图、侧视图、背视图），三视角严格保持一致的T-pose且头顶与脚底水平等高对齐，16:9横图，纯色浅冷灰背景（#D4D8DB），人物之间留白清晰无重叠',
         s2: '严格像素级对齐原图三个视角（正面、侧面、背面）的姿态、轮廓与比例，去除全部衣物、鞋袜、头发和五官，转换为一体无缝的纯动漫 3D 基础素体（Base Mesh）三视图。保持三视角完全一致的T-pose且头顶脚底严格水平对齐；哑光浅暖肉色（#F2D8C9）光滑表面，无敏感解剖细节，无关节分割线与内裤线，去粗黑描边，均匀柔和棚拍光影，保持原纯色背景。',
       },
-      v2_en: {
-        s1: 'Character turnaround sheet of x with three orthographic views from left to right: front view, side view, back view. Strictly consistent T-pose across all three views, head crown and foot soles horizontally aligned at the exact same height, 16:9 landscape aspect ratio, solid light cool gray background (#D4D8DB), clear whitespace between views with no overlap.',
-        s2: 'Strictly match the exact pixel positions, pose, silhouettes, and proportions of all three views (front, side, back) in the original turnaround sheet. Remove all clothes, shoes, hair, and facial features to convert into a seamless 3D anime base mesh mannequin three-view turnaround. Keep strictly consistent T-pose and exact horizontal alignment of head crowns and foot soles across all three views; smooth matte pale warm peach surface (#F2D8C9), featureless doll-like anatomy (no sensitive anatomical details, no joint seams, no underwear lines), no heavy ink outlines, soft even studio lighting, keep solid #D4D8DB background.',
-      },
     };
-    let promptVer = 'v1';
+    let promptVer = 'v2';
     function getPromptPair() {
       const p = PROMPTS[promptVer];
       const name = document.getElementById('prompt-char').value.trim();
       let s1 = p.s1;
-      if (name) {
-        if (promptVer === 'v2_en') s1 = s1.replace('of x with', `of ${name} with`);
-        else s1 = s1.replace('生成x的', `生成${name}的`);
-      }
+      if (name) s1 = s1.replace('生成x的', `生成${name}的`);
       return { s1, s2: p.s2 };
     }
     function renderPrompts() {
@@ -1109,7 +1100,7 @@
       renderPrompts();
     });
     document.getElementById('prompt-char').addEventListener('input', renderPrompts);
-    async function copyText(text, cardEl, label) {
+    async function copyText(text, boxEl, label) {
       try {
         await navigator.clipboard.writeText(text);
       } catch {
@@ -1122,12 +1113,16 @@
         document.execCommand('copy');
         ta.remove();
       }
-      cardEl.classList.add('copied');
-      setTimeout(() => cardEl.classList.remove('copied'), 650);
+      boxEl.classList.add('copied');
+      setTimeout(() => boxEl.classList.remove('copied'), 650);
       toast(`已复制 · ${label}`);
     }
-    document.getElementById('prompt-c1').addEventListener('click', (e) => copyText(getPromptPair().s1, e.currentTarget, '阶段 1'));
-    document.getElementById('prompt-c2').addEventListener('click', (e) => copyText(getPromptPair().s2, e.currentTarget, '阶段 2'));
+    const step1Box = document.getElementById('step-box-1');
+    const step2Box = document.getElementById('step-box-2');
+    document.getElementById('prompt-c1').addEventListener('click', () => copyText(getPromptPair().s1, step1Box, '第一步提示词'));
+    document.getElementById('prompt-t1').addEventListener('click', () => copyText(getPromptPair().s1, step1Box, '第一步提示词'));
+    document.getElementById('prompt-c2').addEventListener('click', () => copyText(getPromptPair().s2, step2Box, '第二步提示词'));
+    document.getElementById('prompt-t2').addEventListener('click', () => copyText(getPromptPair().s2, step2Box, '第二步提示词'));
     renderPrompts();
 
     function imageToPngBlob(im) {
