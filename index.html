@@ -391,6 +391,12 @@
       overflow: hidden;
       word-break: break-word;
     }
+    .prompt-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding-top: 2px;
+    }
 
     /* Visual Gallery Grid Overlay */
     #gallery {
@@ -539,11 +545,11 @@
 
   <div id="dock">
     <div class="pair-chip">
-      <button class="thumb-btn target" id="thumb-btn-a" title="A (点击设为粘贴目标)">
+      <button class="thumb-btn target" id="thumb-btn-a" title="A (点击设为粘贴目标 · 右键复制原图)">
         <img id="thumb-a" alt="A" />
       </button>
       <button class="swap-btn" id="btn-swap" title="互换 A / B (Tab)">⇄</button>
-      <button class="thumb-btn" id="thumb-btn-b" title="B (点击设为粘贴目标)">
+      <button class="thumb-btn" id="thumb-btn-b" title="B (点击设为粘贴目标 · 右键复制原图)">
         <img id="thumb-b" alt="B" />
       </button>
     </div>
@@ -596,6 +602,12 @@
       </div>
       <div class="prompt-text" id="prompt-t2"></div>
     </button>
+    <div class="prompt-actions">
+      <button class="pop-btn accent" id="btn-copy-a" type="button">复制图 A</button>
+      <button class="pop-btn" id="btn-copy-b" type="button">复制图 B</button>
+      <button class="pop-btn" id="btn-dl-a" type="button">下载 A</button>
+      <button class="pop-btn" id="btn-dl-b" type="button">下载 B</button>
+    </div>
   </div>
 
   <div id="gallery">
@@ -988,6 +1000,8 @@
     // UI wiring
     document.getElementById('thumb-btn-a').addEventListener('click', () => setPasteSlot('a'));
     document.getElementById('thumb-btn-b').addEventListener('click', () => setPasteSlot('b'));
+    document.getElementById('thumb-btn-a').addEventListener('contextmenu', (e) => { e.preventDefault(); copyImageSlot('a'); });
+    document.getElementById('thumb-btn-b').addEventListener('contextmenu', (e) => { e.preventDefault(); copyImageSlot('b'); });
     document.getElementById('btn-swap').addEventListener('click', () => {
       [S.imgA, S.imgB] = [S.imgB, S.imgA];
       const ta = document.getElementById('thumb-a'), tb = document.getElementById('thumb-b');
@@ -1115,6 +1129,47 @@
     document.getElementById('prompt-c1').addEventListener('click', (e) => copyText(getPromptPair().s1, e.currentTarget, '阶段 1'));
     document.getElementById('prompt-c2').addEventListener('click', (e) => copyText(getPromptPair().s2, e.currentTarget, '阶段 2'));
     renderPrompts();
+
+    function imageToPngBlob(im) {
+      return new Promise((resolve) => {
+        const c = document.createElement('canvas');
+        c.width = im.naturalWidth;
+        c.height = im.naturalHeight;
+        c.getContext('2d').drawImage(im, 0, 0);
+        c.toBlob(resolve, 'image/png');
+      });
+    }
+    async function copyImageSlot(slot) {
+      const im = slot === 'a' ? S.imgA : S.imgB;
+      const tag = slot === 'a' ? '图 A' : '图 B';
+      if (!im) return toast(`当前没有${tag}`);
+      try {
+        const blob = await imageToPngBlob(im);
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        toast(`已复制${tag} (${im.naturalWidth}×${im.naturalHeight})，可直接 Ctrl+V`);
+      } catch {
+        toast(`剪贴板权限受限，已改为下载${tag}`);
+        downloadImageSlot(slot);
+      }
+    }
+    async function downloadImageSlot(slot) {
+      const im = slot === 'a' ? S.imgA : S.imgB;
+      const tag = slot === 'a' ? '图 A' : '图 B';
+      if (!im) return toast(`当前没有${tag}`);
+      const blob = await imageToPngBlob(im);
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.download = `${curTag()}_${slot}.png`;
+      a.href = url;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      toast(`已下载${tag}`);
+    }
+    document.getElementById('btn-copy-a').addEventListener('click', () => copyImageSlot('a'));
+    document.getElementById('btn-copy-b').addEventListener('click', () => copyImageSlot('b'));
+    document.getElementById('btn-dl-a').addEventListener('click', () => downloadImageSlot('a'));
+    document.getElementById('btn-dl-b').addEventListener('click', () => downloadImageSlot('b'));
 
     document.getElementById('btn-auto').addEventListener('click', autoAlign);
     document.getElementById('btn-reset').addEventListener('click', () => { setAlign(0, 0, 1.0); toast('已归零 1:1'); });
